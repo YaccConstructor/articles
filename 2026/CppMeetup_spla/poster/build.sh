@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # Build the spla C++ Meetup poster (A0, Russian).
-# Uses xelatex: pdflatex + T2A Cyrillic is broken in this TeX install.
+# Base: 2023/spla_hpec/poster. Engine: xelatex (pdflatex + T2A Cyrillic
+# is broken in this TeX install). minted requires -shell-escape;
+# references require a bibtex pass.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-xelatex -interaction=nonstopmode main.tex
-xelatex -interaction=nonstopmode main.tex
+xelatex -interaction=nonstopmode -shell-escape main.tex
+bibtex main
+xelatex -interaction=nonstopmode -shell-escape main.tex
+xelatex -interaction=nonstopmode -shell-escape main.tex
 
 echo "Built main.pdf"
 # Open the result if a viewer is available (best-effort).
