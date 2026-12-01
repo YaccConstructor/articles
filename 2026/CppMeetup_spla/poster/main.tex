@@ -88,17 +88,17 @@ headershade=plain
 \textbf{Высокопроизводительный} анализ графов~--- серьёзный вызов: графы на миллиарды рёбер
 и \emph{разнообразные} алгоритмы (BFS, SSSP, PageRank, Triangle Count, \ldots).
 
-\textbf{Где это нужно:} 
+\textbf{Где это нужно.} 
 \begin{itemize}
   \item Графовые базы данных.
   \item Банковская аналитика, анализ транзакций.
-  \item Анализ сетей: социальных, транспортных, коммуникационных.
+  \item Анализ сетей: социальных, транспортных, коммуникационных, семантических.
   \item Анализ кода и поиск уязвимостей.
   \item Машинное обучение: графовые нейронные сети (GNN), разреженное внимание.
   \item Биоинформатика, \ldots
 \end{itemize}
 
-Использовать \textbf{графические ускорители (GPU)}~--- перспективная идея
+Использовать \textbf{графические ускорители (GPU)}~--- перспективная идея.
 \begin{itemize}
   \item \textbf{Возможно ли создать набор примитивов, которые позволят легко собирать высокопроизводительные алгоритмы?}
   \begin{itemize}
@@ -107,7 +107,7 @@ headershade=plain
   \item \textbf{Возможно ли переносимое решение без привязки к вендору?}
   \begin{itemize}
     \item С сохранением адекватной производительности.
-    \item С <<бесплатным>> fall back на CPU.
+    \item С <<бесплатным>> fallback на CPU.
   \end{itemize}
 \end{itemize}
 }
@@ -122,8 +122,7 @@ headershade=plain
 \begin{itemize}
   \item \textbf{Переносимость} OpenCL-решения:
         GPU: NVIDIA / Intel / AMD / Imagination Technologies и CPU (PoCL).
-  \item \textbf{Конкурентная производительность}
-        (vs LAGraph, Gunrock).
+  \item \textbf{Конкурентная производительность} по сравнению с SOTA (SuiteSparse:GraphBLAS, Gunrock).
   \item Приемлемая \textbf{масштабируемость} на GPU разных вендоров.
   \item API: C++, C, Python.
 \end{itemize}
@@ -250,7 +249,7 @@ headershade=plain
 %----------------------------------------------------------------------------------------
 %   6. EVALUATION: PORTABILITY + SCALABILITY (chart 2)
 %----------------------------------------------------------------------------------------
-\headerbox{Переносимость + масштабируемость}{name=port,span=6,column=6,below=perf}{
+\headerbox{Переносимость + масштабируемость}{name=port,span=6,column=6,below=perf}{ %,bottomaligned=cpp}{
 \begin{center}
     \includegraphics[width=\textwidth]{gpu_scalability.png}
 \end{center}
@@ -271,20 +270,20 @@ headershade=plain
 \begin{posterbox}[name=example,column=0,span=6,row=2,below=dataset]{Пример: BFS через spla}
 \footnotesize
 Обход графа = распространение фронта: $new\_front \leftarrow front \otimes A$.
-Задачу задают \textbf{полукольцо} $(\otimes,\oplus)$ и \textbf{правило обновления}.
+Задачу определяют \textbf{полукольцо} $(\otimes,\oplus)$ и \textbf{правило обновления}.
 \newlength{\bfscharW}
 \settowidth{\bfscharW}{\large\ttfamily 0}   % ширина одной ячейки
 \newlength{\bfscodew}
 \setlength{\bfscodew}{\bfscharW}
 \multiply\bfscodew by 65                     % 65 = самая длинная строка (символов)
 \adjustbox{width=\linewidth}{%
-  \vbox{\hsize=\bfscodew
+  \vbox{\hsize=\bfscodew %\tikzmark{start}
     \begin{minted}[fontsize=\normalsize]{cpp}
 auto A     = spla::Matrix::make(N, N, spla::INT); // матрица смежности
-auto seen  = spla::Vector::make(N, spla::INT);    // посещённые
+auto seen  = spla::Vector::make(N, spla::INT);    // посещённые вершины
 auto front = spla::Vector::make(N, spla::INT);    // фронт
 auto next  = spla::Vector::make(N, spla::INT);    // соседи (следующий фронт)
-seen->set_fill_value(0);                          // 0 = «не посещена»
+seen->set_fill_value(0);                          // 0 = "не посещена"
 seen->set_int(s, 1);  front->set_int(s, 1);       // старт из s
 while (front_size > 0) {
     exec_vxm_masked(next, front, A, BAND, BOR, ALWAYS); // переход к соседям
@@ -294,6 +293,12 @@ while (front_size > 0) {
 \end{minted}
   }
 }
+\begin{tikzpicture}[remember picture, overlay]
+  \draw[red, line width=2pt, thick, rounded corners=2pt] 
+    ([xshift=15pt, yshift=50pt]pic cs:start) rectangle 
+    ([xshift=325pt, yshift=32pt]pic cs:end);
+    %\draw[red, line width=2pt] ([xshift=95pt,yshift=20pt]end.west) -- ([xshift=270pt,yshift=20pt]end.west);
+  \end{tikzpicture}
 \textbf{SSSP~--- те же два вызова, другое полукольцо:}
 \begin{itemize}[topsep=0pt]
   \item \texttt{vxm}: \texttt{(BAND,BOR)} $\to$ \texttt{(PLUS,MIN)}~--- $(\land, \lor)\to(+,\min)$
@@ -303,32 +308,41 @@ while (front_size > 0) {
 \end{itemize}
 \end{posterbox}
 
+
 %----------------------------------------------------------------------------------------
 %   7. C++ SPECIFICS (replaces HPEC "Implementation")
 %----------------------------------------------------------------------------------------
-\headerbox{Спецификация C++}{name=cpp,column=0,span=6,row=3,below=example}{
+\headerbox{Используемые возможности C++}{name=cpp,column=0,span=6,below=example}{
 \footnotesize
-spla~--- C++17 + vendor-agnostic OpenCL 1.2. Преимущества C++:
+%spla~--- C++17 + vendor-agnostic OpenCL 1.2. Преимущества C++:
 \begin{itemize}
   \item \textbf{Шаблоны по типу} (\texttt{int32}/\texttt{uint32}/\texttt{float}) + \textbf{zero-cost} (\texttt{if\ constexpr}, RAII).
   \item \textbf{Устройство~--- не шаблон:} рантайм-диспетч по ключу.
-  \item \textbf{полукольцо~--- объект}: одни кернелы (\texttt{mxv}/\texttt{vxm}) для BFS, PageRank, SSSP.
-  \item \textbf{Кернелы генерируются в рантайме}; одно ядро (\texttt{.so}), C-ABI + Python.
+  \item \textbf{Полукольцо~--- объект}: общие ядра (\texttt{mxv}/\texttt{vxm}) для BFS, PageRank, SSSP.
+  \item Достаточно просто организовать C-ABI и Python.
 \end{itemize}
 }
+
 
 %----------------------------------------------------------------------------------------
 %   8. OPENCL SPECIFICS
 %----------------------------------------------------------------------------------------
-\headerbox{Особенности работы с OpenCL}{name=opencl,column=0,span=6,below=cpp}{
+\headerbox{Особенности работы с OpenCL}{name=opencl,column=0,span=6,row=3,below=cpp}{
 \footnotesize
-%Снижение CPU-side driver overhead OpenCL:
+\textbf{Ядро} (kernel)~--- процедура, которая должна выполняться на GPGPU. Написана на OpenCL C.
 \begin{itemize}
-  \item Кэш скомпилированных \textbf{ядер} (robin hood hash map).
-  \item \textbf{Кастомный линейный аллокатор} на sub-buffers для небольших аллокаций ($\leq$1\,MiB).
-  \item \textbf{Кастомные} ядра для \textit{sort}, \textit{reduce}, \textit{scan}.
+  \item \textbf{Кэш скомпилированных ядер} (Robin Hood hash map) для ускорения повторного использования.
+  \item \textbf{Кастомный линейный аллокатор} на OpenCL sub-buffers для небольших ($\leq$1\,MiB) аллокаций.
+  \item \textbf{Кастомные ядра} для \textit{sort}, \textit{reduce}, \textit{scan} для лучшей адаптации к пользовательским типам и различным GPU.
+  \item \textbf{Ядра генерируются в рантайме} и собираются драйвером устройства. 
+  \begin{itemize}
+     \item Распространяем заранее собранный бинарник.
+     \item Конечному пользователю не надо иметь весь стек разработчика (проблема header-only аналогов).
+  \end{itemize}
 \end{itemize}
 }
+
+
 
 
 % %----------------------------------------------------------------------------------------
