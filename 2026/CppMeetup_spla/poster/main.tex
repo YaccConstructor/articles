@@ -242,21 +242,11 @@ headershade=plain
   \footnotesize
   \textbf{Инструменты:} \texttt{spla}, LAGraph (CPU),
     Gunrock (CUDA/HIP) на одном и том же хосте.
-  CPU: AMD Ryzen 7 PRO 5755G, RAM: 64~GB DDR4, GPU: NVIDIA Tesla V100 32~GB
-\end{minipage}
-}
-
-%----------------------------------------------------------------------------------------
-%   6. EVALUATION: PORTABILITY + SCALABILITY (chart 2)
-%----------------------------------------------------------------------------------------
-\headerbox{Переносимость + масштабируемость}{name=port,span=6,column=6,below=perf}{ %,bottomaligned=cpp}{
-\begin{center}
-    \includegraphics[width=\textwidth]{gpu_scalability.png}
-\end{center}
-\begin{minipage}[t]{1.0\textwidth}
-  \footnotesize
-    Один OpenCL-код на различном оборудовании: GPU NVIDIA / Intel / AMD /
-    Imagination и CPU (через PoCL).
+    \begin{itemize}
+      \item \textit{CPU}: AMD Ryzen 7 PRO 5755G
+      \item \textit{RAM}: 64~GB DDR4
+      \item \textit{GPU}: NVIDIA Tesla V100 32~GB
+    \end{itemize}
 \end{minipage}
 }
 
@@ -312,14 +302,12 @@ while (front_size > 0) {
 %----------------------------------------------------------------------------------------
 %   7. C++ SPECIFICS (replaces HPEC "Implementation")
 %----------------------------------------------------------------------------------------
-\headerbox{Используемые возможности C++}{name=cpp,column=0,span=6,below=example}{
+\headerbox{C++ в spla}{name=cpp,column=0,span=6,below=example}{
 \footnotesize
-%spla~--- C++17 + vendor-agnostic OpenCL 1.2. Преимущества C++:
 \begin{itemize}
-  \item \textbf{Шаблоны по типу} (\texttt{int32}/\texttt{uint32}/\texttt{float}) + \textbf{zero-cost} (\texttt{if\ constexpr}, RAII).
-  \item \textbf{Устройство~--- не шаблон:} рантайм-диспетч по ключу.
-  \item \textbf{Полукольцо~--- объект}: общие ядра (\texttt{mxv}/\texttt{vxm}) для BFS, PageRank, SSSP.
-  \item Достаточно просто организовать C-ABI и Python.
+  \item \textbf{Шаблоны + \texttt{if\ constexpr}}: матрицы и векторы параметризованы по типу элемента, специфичные для типа пути выбираются при компиляции без накладных расходов~--- один код для \texttt{int32}/\texttt{uint32}/\texttt{float} (zero-cost).
+  \item \textbf{Type erasure в публичном API}: снаружи \texttt{ref\_ptr<Matrix>} (без \texttt{T}), внутри \texttt{TMatrix<int32\_t>} (тип связан при компиляции); API легко оборачивается в C~--- мост к FFI.
+  \item \textbf{RAII (\texttt{ref\_ptr<T>})}: основные объекты (векторы/матрицы) управляются автоматически; библиотека может безопасно кешировать и переиспользовать их.
 \end{itemize}
 }
 
@@ -329,17 +317,30 @@ while (front_size > 0) {
 %----------------------------------------------------------------------------------------
 \headerbox{Особенности работы с OpenCL}{name=opencl,column=0,span=6,row=3,below=cpp}{
 \footnotesize
-\textbf{Ядро} (kernel)~--- процедура, которая должна выполняться на GPGPU. Написана на OpenCL C.
+\textbf{Ядро} (kernel)~--- процедура для GPGPU на OpenCL C.
 \begin{itemize}
   \item \textbf{Кэш скомпилированных ядер} (Robin Hood hash map) для ускорения повторного использования.
   \item \textbf{Кастомный линейный аллокатор} на OpenCL sub-buffers для небольших ($\leq$1\,MiB) аллокаций.
-  \item \textbf{Кастомные ядра} для \textit{sort}, \textit{reduce}, \textit{scan} для лучшей адаптации к пользовательским типам и различным GPU.
-  \item \textbf{Ядра генерируются в рантайме} и собираются драйвером устройства. 
-  \begin{itemize}
-     \item Распространяем заранее собранный бинарник.
-     \item Конечному пользователю не надо иметь весь стек разработчика (проблема header-only аналогов).
-  \end{itemize}
+  \item \textbf{Кастомные ядра} для \textit{sort}, \textit{reduce}, \textit{scan}~--- лучше адаптация к пользовательским типам и GPU.
+  \item \textbf{Ядра генерируются в рантайме} и собираются драйвером; распространяем заранее собранный бинарник~--- пользователю не нужен весь стек разработчика (проблема header-only аналогов).
 \end{itemize}
+}
+
+%----------------------------------------------------------------------------------------
+%   6. EVALUATION: PORTABILITY + SCALABILITY (chart 2)
+%   Declared AFTER opencl so bottomaligned=opencl resolves (baposter
+%   resolves anchors in source order). Stretches port down to opencl's
+%   bottom edge so the two evaluation columns end at the same level.
+%----------------------------------------------------------------------------------------
+\headerbox{Переносимость + масштабируемость}{name=port,span=6,column=6,below=perf,bottomaligned=opencl}{
+\begin{center}
+    \includegraphics[width=\textwidth]{gpu_scalability.png}
+\end{center}
+\begin{minipage}[t]{1.0\textwidth}
+  \footnotesize
+    Один OpenCL-код на различных GPU: NVIDIA / Intel / AMD /
+    Imagination Technologies.
+\end{minipage}
 }
 
 
