@@ -1,6 +1,10 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % C++ Meetup 2026 — poster about spla
-% Draft. Based on the baposter A0 template.
+% Base: 2023/spla_hpec/poster (HPEC 2023), adapted:
+%   - Russian text, C++ example (minted), our charts as placeholders
+% Engine: xelatex (pdflatex + T2A Cyrillic is broken in this TeX install)
+% NOTE: baposter resolves box anchors in source order — a box referenced
+% via below=/bottomaligned= must be declared EARLIER in the source.
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 %----------------------------------------------------------------------------------------
@@ -11,9 +15,12 @@
 
 % --- Cyrillic / Russian support (xelatex) ---
 \usepackage{fontspec}
-\setmainfont{DejaVu Serif}
-\setsansfont{DejaVu Sans}
-\setmonofont{DejaVu Sans Mono}
+% \setmainfont{DejaVu Serif}
+% \setsansfont{DejaVu Sans}
+% \setmonofont{DejaVu Sans Mono}
+\setmainfont{CMU Serif}
+\setsansfont{CMU Sans Serif}
+\setmonofont{CMU Typewriter Text}
 \usepackage[russian]{babel}
 
 \usepackage[font=small,labelfont=bf]{caption}
@@ -25,6 +32,10 @@
 \usepackage{hyperref}
 % baposter+hyperref: link borders get misplaced to the page bottom; disable them
 \hypersetup{pdfborder={0 0 0}, linkcolor=accent, urlcolor=accent, citecolor=accent}
+
+\usepackage{minted} % after hyperref; requires -shell-escape
+\usepackage{adjustbox}
+\usepackage{qrcode}
 
 \usepackage{tikz}
 \usetikzlibrary{calc}
@@ -42,10 +53,6 @@
 \definecolor{headerfontcol}{RGB}{0,0,0}
 \definecolor{boxcolor}{RGB}{240,255,255}
 \definecolor{accent}{RGB}{0,90,150}
-\definecolor{codekw}{RGB}{0,0,180}
-\definecolor{codecom}{RGB}{110,110,110}
-\definecolor{codestr}{RGB}{170,0,0}
-\definecolor{codeframe}{RGB}{225,225,225}
 
 \begin{document}
 
@@ -64,148 +71,241 @@ headerfont=\Large\sf\bf,
 textborder=none,
 background=none,
 headerborder=none,
-boxshade=plain
+boxshade=plain,
+headershade=plain
 }
-{\includegraphics[width=3.2cm]{spla-logo-trsp.png}}   % #2: логотип слева
+{\includegraphics[width=4cm]{meetup-logo.png}}       % #2: логотип митапа слева
 {spla}                                                % #3: заголовок
-{Разрежённая линейная алгебра для анализа графов на GPU\\[0.3em] Владимир Кутуев \quad$\cdot$\quad vladimir.kutuev@gmail.com \quad$\cdot$\quad Telegram: \texttt{@vkutuev}}   % #4: подзаголовок + автор
-{}                                                    % #5: логотип справа (пусто)
+{Обобщённая разрежённая линейная алгебра для анализа графов с GPU-ускорением, не зависящим от вендора\\[0.3em] \textbf{Владимир Кутуев}\\ \it Лаборатория YADRO, СПбГУ}   % #4: подзаголовок + автор
+{\includegraphics[width=2.5cm]{SPbGU_Logo.png}}      % #5: логотип СПбГУ справа
 %
 %----------------------------------------------------------------------------------------
-%   1. WHAT IS SPLA
+%   1. PROBLEM STATEMENT
 %----------------------------------------------------------------------------------------
-\headerbox{Что такое spla}{name=intro,column=0,span=4,row=0}{
-\textbf{spla} — open-source C++-фреймворк общей \emph{разрежённой линейной алгебры}
-с GPU-ускорением.
-
-Анализ графов выражается как разрежённые линейно-алгебраические операции
-над \emph{семикольцами} (идеи GraphBLAS).
-
-\vspace{0.3em}
-\textbf{Два столпа:}
-\begin{itemize}
-  \item \textbf{Производительность} — уровень специализированных CUDA-библиотек
-        на графах до $\sim$1 млрд рёбер.
-  \item \textbf{Экстремальная портативность} — один OpenCL-код работает на GPU
-        (NVIDIA, Intel, AMD, Imagination) и на CPU (PoCL) \emph{без изменения кода}.
-\end{itemize}
-}
-
-%----------------------------------------------------------------------------------------
-%   2. WHY C++
-%----------------------------------------------------------------------------------------
-\headerbox{Почему C++}{name=cpp,column=4,span=8,row=0,bottomaligned=intro}{
-\begin{itemize}
-  \item \textbf{C++17 — весь движок.} Одно ядро (\texttt{.so}) экспортирует C-ABI
-        и Python (\texttt{ctypes}): один движок — C-ABI + Python-биндинг.
-  \item \textbf{Шаблоны по типу.} Матрицы, векторы, операторы, алгоритмы —
-        \texttt{template<T>} (\texttt{int32}/\texttt{uint32}/\texttt{float}).
-        Устройство — не шаблон: CPU/OpenCL-реализации, выбор в рантайме по ключу
-        (операция + операторы + тип + устройство).
-  \item \textbf{Операторы семикольца — типизированные объекты}
-        (\texttt{op\_multiply}/\texttt{op\_add}/\texttt{op\_select}).
-        Те же разрежённые кернелы (\texttt{mxv}/\texttt{vxm}) считают BFS,
-        PageRank, SSSP — меняется только семикольцо.
-  \item \textbf{Zero-cost:} \texttt{if\ constexpr}, RAII \texttt{ref\_ptr}
-        (атомарный счётчик), без аллокаций в горячих циклах.
-  \item \textbf{Фича:} типы и тела операторов в рантайме собираются в
-        OpenCL-исходник (\texttt{\#define TYPE} + тела) и компилируются на лету.
-\end{itemize}
-}
-
-%----------------------------------------------------------------------------------------
-%   3. ARCHITECTURE
-%----------------------------------------------------------------------------------------
-\headerbox{Архитектура}{name=arch,column=0,span=4,row=1,below=intro}{
-\textbf{Слои:}
-\begin{center}
+\headerbox{Задача: анализ графов}{name=problem,column=0,span=4,row=0}{
 \footnotesize
-\colorbox{headercol1}{\texttt{Публичный API (C++/C/Py)}}\\[0.2em]
-$\downarrow$\\[0.2em]
-\colorbox{headercol1}{\texttt{exec\_* $\rightarrow$ ScheduleTask}}\\[0.2em]
-$\downarrow$\\[0.2em]
-\colorbox{headercol1}{\texttt{Dispatcher + Registry}}\\[0.2em]
-$\downarrow$\\[0.2em]
-\colorbox{headercol1}{\texttt{Algo\_* (CPU / OpenCL)}}\\[0.2em]
-$\downarrow$\\[0.2em]
-\colorbox{headercol1}{\texttt{OpenCL-кернелы / CPU-циклы}}
-\end{center}
+Масштабный анализ графов~--- серьёзный вызов: графы на миллиарды рёбер
+и \emph{разнообразные} алгоритмы (BFS, SSSP, PageRank, \ldots).
 
-\vspace{0.3em}
-\textbf{Динамический выбор формата.} Пользователь формат \emph{не} выбирает.
-Каждая операция декларирует нужный формат; \texttt{StorageManager} решает его
-в рантайме (BFS по графу конверсий) и конвертирует данные по требованию —
-включая перенос CPU$\leftrightarrow$GPU.
+\vspace{0.2em}
+\textbf{Где это нужно:} графовые БД, анализ кода и поиск уязвимостей,
+анализ трафика и транзакций, ML (GNN, разреженное внимание),
+биоинформатика.
 
-\emph{«Ты пишешь математику — spla сам выбирает формат, устройство и кернел».}
+\vspace{0.2em}
+  \textbf{Ключевая идея (GraphBLAS):}
+  \begin{itemize}[topsep=0pt]
+  \item граф $\iff$ матрица смежности
+  \item метки на рёбрах $\iff$ полукольцо
+  \item переход по ребру $\iff$ умножение на матрицу смежности
+  \item линейная алгебра $\iff$ параллелизм по данным
+\end{itemize}
+
+\vspace{0.4em}
+\textit{\textbf{Возможно ли переносимое GPU-ускорение обобщённой
+разрежённой линейной алгебры для анализа графов~--- без привязки к вендору?}}
 }
 
 %----------------------------------------------------------------------------------------
-%   4. EXAMPLE: BFS
+%   2. RESULTS
 %----------------------------------------------------------------------------------------
-\headerbox{Пример: BFS на spla}{name=bfs,column=4,span=8,row=1,below=cpp,bottomaligned=arch}{
-Обход в ширину — цикл по уровням (фронтирам). Реальные вызовы spla:
-\fcolorbox{codeframe}{white}{%
-\begin{minipage}{0.97\linewidth}
-\vspace{0.25em}
-\small\ttfamily
-\textcolor{codecom}{\textit{// v: vertex depths, front: current frontier (level)}}\\
-\texttt{while (front\_size $>$ 0) \{}\\
-\hspace{2em}\textcolor{codecom}{\textit{// stamp depth on unvisited frontier vertices}}\\
-\hspace{2em}\texttt{exec\_v\_assign\_masked(v, front, depth, SECOND\_INT, NQZERO\_INT);}\\
-\hspace{2em}\textcolor{codecom}{\textit{// push: vxm over the frontier -> next level}}\\
-\hspace{2em}\texttt{exec\_vxm\_masked(next, v, front, A, BAND\_INT, BOR\_INT, EQZERO\_INT, z, d);}\\
-\hspace{2em}\texttt{front\_size = exec\_v\_count\_mf(sz, next);\ \ \ // stop: empty frontier}\\
-\hspace{2em}\texttt{std::swap(front, next);}\\
-\texttt{\}}
-\vspace{0.25em}
+\headerbox{Результат}{name=results,column=4,span=4,row=0,bottomaligned=problem}{
+\footnotesize
+\textbf{spla}~--- библиотека для построения алгоритмов анализа графов через операции разреженной линейной алгебры
+(C++ и OpenCL) с GPU-ускорением, не зависящим от вендора.
+\begin{itemize}
+  \item \textbf{Переносимость} OpenCL-решения:
+        GPU: NVIDIA / Intel / AMD / Imagination Technologies и CPU (PoCL).
+  \item \textbf{Конкурентная производительность}
+        (vs LAGraph, Gunrock).
+  \item Приемлемая \textbf{масштабируемость} на GPU разных вендоров.
+  \item API: C++, C, Python.
+\end{itemize}
+%\vspace{0.1cm}
+\begin{center}
+  \includegraphics[height=1.3cm]{spla-logo-trsp.png}
+  \hspace{0.8cm}
+  \includegraphics[height=1.3cm]{opencl-logo.png}
+\end{center}
+}
+
+%----------------------------------------------------------------------------------------
+%   3. FUTURE RESEARCH
+%----------------------------------------------------------------------------------------
+\headerbox{Планы}{name=future,column=8,span=4,row=0,bottomaligned=results}{
+\footnotesize
+\begin{itemize}
+  \item Адаптивный баланс нагрузки для лучшего использования волн GPU.
+  \item Тюнинг вспомогательных утилит (сортировка, редукция, \ldots).
+  \item Новые варианты операций: SpGEMM, SpMM, \ldots
+  \item Стриминг графовых данных из RAM в VRAM.
+  \item Масштабирование на несколько GPU.
+\end{itemize}
+}
+
+%----------------------------------------------------------------------------------------
+%   4. DATASET (graphs used in the benchmark)
+%----------------------------------------------------------------------------------------
+\headerbox{Эксперименты}{name=dataset,span=6,column=6,below=results}{
+\scriptsize
+\begin{minipage}[t]{0.28\textwidth}
+  Алгоритмы
+  \begin{itemize}
+    \item Обход в ширину (\textbf{BFS})
+    \item Кратчайшие пути (\textbf{SSSP})
+    \item PageRank (\textbf{PR})
+    \item Подсчёт треугольников (\textbf{TC})
+  \end{itemize}
+\end{minipage}%
+~
+\begin{minipage}[t]{0.70\textwidth}
+  Графы из открытых коллекций (DIMACS, SNAP, NetworkRepository):
+  \renewcommand{\arraystretch}{0.8}
+  \begin{tabular}{| l | l | r | r |}
+  \hline
+    Граф & Тип & \(\#V\) & \(\#E\)\\
+  \hline
+  1138\_bus & транспортная сеть & 1138 & 2916 \\
+  bcsstk08 & разреженная матрица & 1074 & 11886 \\
+  bcsstk33 & разреженная матрица & 8738 & 583166 \\
+  roadNet-CA & дорожная сеть & 1971281 & 5533214 \\
+  coAuthorsCiteseer & соавторство & 227320 & 1628268 \\
+  amazon-2008 & e-commerce & 735323 & 7046944 \\
+  coPapersDBLP & соавторство & 540486 & 30491458 \\
+  cit-Patents & цитирования & 3774768 & 33037894 \\
+  soc-LiveJournal & социальная сеть & 4847571 & 85702474 \\
+  \hline
+  \end{tabular}
 \end{minipage}%
 }
-\textbf{Логическое семикольцо} $(\land,\lor)$; маска \texttt{EQZERO} —
-только невизитированные вершины. Весь алгоритм — $\sim$8 строк.
-}
 
 %----------------------------------------------------------------------------------------
-%   5. PERFORMANCE (chart 1)
+%   5. EVALUATION: PERFORMANCE (chart 1)
 %----------------------------------------------------------------------------------------
-\headerbox{Производительность}{name=perf,column=0,span=6,row=2,below=arch}{
+\headerbox{Производительность}{name=perf,span=6,column=6,below=dataset}{
 \begin{center}
-\includegraphics[width=0.95\linewidth]{perf_comparison.pdf}
+    \includegraphics[width=\textwidth]{nvidia_comparison.png}
 \end{center}
-\vspace{-0.3em}
-{\small\texttt{spla} против LAGraph и Gunrock на одном и том же хосте.}
-}
-
-%----------------------------------------------------------------------------------------
-%   6. PORTABILITY + SCALABILITY (chart 2)
-%----------------------------------------------------------------------------------------
-\headerbox{Портативность + масштабируемость}{name=port,column=6,span=6,row=2,below=bfs,bottomaligned=perf}{
-\begin{center}
-\includegraphics[width=0.95\linewidth]{portability.pdf}
-\end{center}
-\vspace{-0.3em}
-{\small Запуск алгоритмов на различном оборудовании: GPU NVIDIA / Intel / AMD /
-Imagination и CPU (через PoCL).}
-}
-
-%----------------------------------------------------------------------------------------
-%   7. CONTACT + LINKS
-%----------------------------------------------------------------------------------------
-\headerbox{Контакты и ссылки}{name=contact,column=0,span=12,row=3,below=perf}{
-\begin{minipage}[t]{0.5\linewidth}
-\textbf{Контакт:}\\
-Владимир Кутуев\\
-Email: \href{mailto:vladimir.kutuev@gmail.com}{vladimir.kutuev@gmail.com}\\
-Telegram: \texttt{@vkutuev}
-\end{minipage}%
-\hfill
-\begin{minipage}[t]{0.5\linewidth}
-\textbf{Ссылки:}\\
-Репозиторий: \href{https://github.com/SparseLinearAlgebra/spla}{github.com/SparseLinearAlgebra/spla}\\
-Документация: \href{https://SparseLinearAlgebra.github.io/spla}{SparseLinearAlgebra.github.io/spla}\\
-Python: \href{https://pypi.org/project/pyspla}{pypi.org/project/pyspla}
+\begin{minipage}[t]{1.0\textwidth}
+  \footnotesize
+  \textbf{Инструменты:} \texttt{spla}, LAGraph (CPU),
+    Gunrock (CUDA/HIP) на одном и том же хосте.
+  CPU: AMD Ryzen 7 PRO 5755G, RAM: 64~GB DDR4, GPU: NVIDIA Tesla V100 32~GB
 \end{minipage}
 }
+
+%----------------------------------------------------------------------------------------
+%   6. EVALUATION: PORTABILITY + SCALABILITY (chart 2)
+%----------------------------------------------------------------------------------------
+\headerbox{Переносимость + масштабируемость}{name=port,span=6,column=6,below=perf}{
+\begin{center}
+    \includegraphics[width=\textwidth]{gpu_scalability.png}
+\end{center}
+\begin{minipage}[t]{1.0\textwidth}
+  \footnotesize
+    Один OpenCL-код на различном оборудовании: GPU NVIDIA / Intel / AMD /
+    Imagination и CPU (через PoCL).
+\end{minipage}
+}
+
+%----------------------------------------------------------------------------------------
+%   6. MOTIVATING EXAMPLE: BFS IN C++
+%   posterbox (not \headerbox): \headerbox reads content as a macro
+%   argument where Verbatim/minted breaks; the environment reads normally.
+%   Code width = (chars in longest line) x (width of one cell);
+%   \settowidth on the line itself is WRONG (TeX collapses spaces).
+%----------------------------------------------------------------------------------------
+\begin{posterbox}[name=example,column=0,span=6,row=2,below=problem]{Пример: BFS через spla}
+Обход графа = распространение фронта: $new\_front \leftarrow front \otimes A$.
+Задачу задают \textbf{полукольцо} $(\otimes,\oplus)$ и \textbf{правило обновления}.
+\newlength{\bfscharW}
+\settowidth{\bfscharW}{\large\ttfamily 0}   % ширина одной ячейки
+\newlength{\bfscodew}
+\setlength{\bfscodew}{\bfscharW}
+\multiply\bfscodew by 65                     % 65 = самая длинная строка (символов)
+\adjustbox{width=\linewidth}{%
+  \vbox{\hsize=\bfscodew
+    \begin{minted}[fontsize=\normalsize]{cpp}
+auto A     = spla::Matrix::make(N, N, spla::INT); // матрица смежности
+auto seen  = spla::Vector::make(N, spla::INT);    // посещённые
+auto front = spla::Vector::make(N, spla::INT);    // фронт
+auto next  = spla::Vector::make(N, spla::INT);    // соседи (следующий фронт)
+seen->set_fill_value(0);                          // 0 = «не посещена»
+seen->set_int(s, 1);  front->set_int(s, 1);       // старт из s
+while (front_size > 0) {
+    exec_vxm_masked(next, front, A, BAND, BOR, ALWAYS); // переход к соседям
+    exec_v_eadd_fdb(seen, next, front, BOR);            // только непосещённые
+    front_size = count(front);
+}
+// seen = достижимые вершины
+    \end{minted}
+  }
+}
+\textbf{SSSP~--- те же два вызова, другое полукольцо:}
+\begin{itemize}[topsep=0pt]
+  \item \texttt{vxm}: \texttt{(BAND,BOR)} $\to$ \texttt{(PLUS,MIN)}~--- $(\land, \lor)\to(+,\min)$
+  \item \texttt{eadd\_fdb}: \texttt{BOR} $\to$ \texttt{MIN}
+  \item нулевой элемент (fill): $0 \to +\infty$
+  \item состояние: \texttt{seen} (0/1) $\to$ \texttt{dist} (расстояния)
+\end{itemize}
+\end{posterbox}
+
+%----------------------------------------------------------------------------------------
+%   7. C++ SPECIFICS (replaces HPEC "Implementation")
+%----------------------------------------------------------------------------------------
+\headerbox{Спецификация C++}{name=cpp,column=0,span=6,row=3,below=example}{
+spla~--- C++17 + vendor-agnostic OpenCL 1.2. Преимущества C++:
+\begin{itemize}
+  \item \textbf{Шаблоны по типу} (\texttt{int32}/\texttt{uint32}/\texttt{float}) + \textbf{zero-cost} (\texttt{if\ constexpr}, RAII).
+  \item \textbf{Устройство~--- не шаблон:} рантайм-диспетч по ключу.
+  \item \textbf{полукольцо~--- объект}: одни кернелы (\texttt{mxv}/\texttt{vxm}) для BFS, PageRank, SSSP.
+  \item \textbf{Кернелы генерируются в рантайме}; одно ядро (\texttt{.so}), C-ABI + Python.
+\end{itemize}
+}
+
+%----------------------------------------------------------------------------------------
+%   8. OPENCL SPECIFICS
+%----------------------------------------------------------------------------------------
+\headerbox{Спецификация OpenCL}{name=opencl,column=0,span=6,below=cpp}{
+Снижение CPU-side driver overhead OpenCL:
+\begin{itemize}
+  \item Кэш скомпилированных \textbf{кернелов} (robin hood hash map).
+  \item \textbf{Кастомный линейный аллокатор} на sub-buffers ($\leq$1\,MiB).
+  \item \textbf{Кастомные} \textit{sort}, \textit{reduce}, \textit{scan}.
+\end{itemize}
+}
+
+%----------------------------------------------------------------------------------------
+%   9. CONTACT
+%----------------------------------------------------------------------------------------
+\headerbox{\smaller{Контакты}}{name=contact,column=0,span=6,below=opencl}{
+\small
+\begin{minipage}[t]{0.68\textwidth}
+  \vspace{0pt}
+  Владимир Кутуев\\
+  Email: \href{mailto:vladimir.kutuev@gmail.com}{vladimir.kutuev@gmail.com}\\
+  Telegram: \texttt{@vkutuev}\\[0.5em]
+  Репозиторий:
+\end{minipage}%
+~
+\begin{minipage}[t]{0.28\textwidth}
+  \vspace{0pt}
+  \begin{center}
+  \qrcode[height=2.2cm]{https://github.com/SparseLinearAlgebra/spla}
+  \end{center}
+\end{minipage}
+}
+
+% %----------------------------------------------------------------------------------------
+% %   10. REFERENCES
+% %----------------------------------------------------------------------------------------
+% \headerbox{\smaller{Список литературы}}{name=references,column=5,span=7,below=port,bottomaligned=contact}{
+%     \scriptsize
+%     \renewcommand{\section}[2]{\vskip 0.05em}
+%     \nocite{*}
+%     \bibliographystyle{IEEEtran}
+%     \bibliography{biblio}
+% }
 
 \end{poster}
 
