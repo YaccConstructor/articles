@@ -36,6 +36,7 @@
 \usepackage{minted} % after hyperref; requires -shell-escape
 \usepackage{adjustbox}
 \usepackage{qrcode}
+\usepackage{fontawesome}
 
 \usepackage{tikz}
 \usetikzlibrary{calc}
@@ -82,37 +83,42 @@ headershade=plain
 %----------------------------------------------------------------------------------------
 %   1. PROBLEM STATEMENT
 %----------------------------------------------------------------------------------------
-\headerbox{Задача: анализ графов}{name=problem,column=0,span=4,row=0}{
+\headerbox{Анализ графов}{name=problem,column=0,span=4,row=0}{
 \footnotesize
-Масштабный анализ графов~--- серьёзный вызов: графы на миллиарды рёбер
-и \emph{разнообразные} алгоритмы (BFS, SSSP, PageRank, \ldots).
+\textbf{Высокопроизводительный} анализ графов~--- серьёзный вызов: графы на миллиарды рёбер
+и \emph{разнообразные} алгоритмы (BFS, SSSP, PageRank, Triangle Count, \ldots).
 
-\vspace{0.2em}
-\textbf{Где это нужно:} графовые БД, анализ кода и поиск уязвимостей,
-анализ трафика и транзакций, ML (GNN, разреженное внимание),
-биоинформатика.
-
-\vspace{0.2em}
-  \textbf{Ключевая идея (GraphBLAS):}
-  \begin{itemize}[topsep=0pt]
-  \item граф $\iff$ матрица смежности
-  \item метки на рёбрах $\iff$ полукольцо
-  \item переход по ребру $\iff$ умножение на матрицу смежности
-  \item линейная алгебра $\iff$ параллелизм по данным
+\textbf{Где это нужно:} 
+\begin{itemize}
+  \item Графовые базы данных.
+  \item Банковская аналитика, анализ транзакций.
+  \item Анализ сетей: социальных, транспортных, коммуникационных.
+  \item Анализ кода и поиск уязвимостей.
+  \item Машинное обучение: графовые нейронные сети (GNN), разреженное внимание.
+  \item Биоинформатика, \ldots
 \end{itemize}
 
-\vspace{0.4em}
-\textit{\textbf{Возможно ли переносимое GPU-ускорение обобщённой
-разрежённой линейной алгебры для анализа графов~--- без привязки к вендору?}}
+Использовать \textbf{графические ускорители (GPU)}~--- перспективная идея
+\begin{itemize}
+  \item \textbf{Возможно ли создать набор примитивов, которые позволят легко собирать высокопроизводительные алгоритмы?}
+  \begin{itemize}
+    \item[\faFrownO] Оптимизировать каждый алгоритм отдельно под GPU~--- нетривиальная задача. 
+  \end{itemize}
+  \item \textbf{Возможно ли переносимое решение без привязки к вендору?}
+  \begin{itemize}
+    \item С сохранением адекватной производительности.
+    \item С <<бесплатным>> fall back на CPU.
+  \end{itemize}
+\end{itemize}
 }
 
 %----------------------------------------------------------------------------------------
 %   2. RESULTS
 %----------------------------------------------------------------------------------------
-\headerbox{Результат}{name=results,column=4,span=4,row=0,bottomaligned=problem}{
+\headerbox{Наше решение}{name=results,column=4,span=4,row=0}{
 \footnotesize
 \textbf{spla}~--- библиотека для построения алгоритмов анализа графов через операции разреженной линейной алгебры
-(C++ и OpenCL) с GPU-ускорением, не зависящим от вендора.
+(C++ и OpenCL) %с GPU-ускорением, не зависящим от вендора.
 \begin{itemize}
   \item \textbf{Переносимость} OpenCL-решения:
         GPU: NVIDIA / Intel / AMD / Imagination Technologies и CPU (PoCL).
@@ -132,11 +138,11 @@ headershade=plain
 %----------------------------------------------------------------------------------------
 %   3. FUTURE RESEARCH
 %----------------------------------------------------------------------------------------
-\headerbox{Планы}{name=future,column=8,span=4,row=0,bottomaligned=results}{
+\headerbox{Планы}{name=future,column=4,span=4, below=results, bottomaligned=problem}{
 \footnotesize
 \begin{itemize}
-  \item Адаптивный баланс нагрузки для лучшего использования волн GPU.
-  \item Тюнинг вспомогательных утилит (сортировка, редукция, \ldots).
+  \item Адаптивный баланс нагрузки для лучшего использования GPU.
+  \item Тюнинг базовых ядер (сортировка, редукция, \ldots).
   \item Новые варианты операций: SpGEMM, SpMM, \ldots
   \item Стриминг графовых данных из RAM в VRAM.
   \item Масштабирование на несколько GPU.
@@ -144,9 +150,56 @@ headershade=plain
 }
 
 %----------------------------------------------------------------------------------------
+%   9. MAIN IDEA
+%----------------------------------------------------------------------------------------
+\headerbox{\smaller{Ключевая идея}}{name=idea,column=8,span=4,row=0}{
+  \footnotesize
+\textbf{GraphBLAS}: примитивы \textbf{обобщённой разреженной} линейной алгебры~--- это строительные блоки алгоритмов анализа графов.
+  \begin{itemize}[topsep=0pt]
+  \item Граф $\iff$ матрица смежности.
+  \begin{itemize}
+    \item Для реальных графов~--- \textbf{разреженная} (в большинстве ячеек нет ценных данных).
+  \end{itemize}
+  \item Операции над графом $\iff$ операции над матрицами и векторами.
+  \begin{itemize}
+    \item Транзитивное замыкание графа $\iff$ транзитивное замыкание матрицы смежности.
+  \end{itemize}
+  \item Линейная алгебра $\iff$ \textbf{параллелизм по данным}.
+  \item Произвольные метки на рёбрах $\iff$ пользовательские поэлементные операции $\iff$ полукольцо.
+  \begin{itemize}
+    \item Параметризованные, \textbf{обобщённые} операции над матрицами и векторами.
+  \end{itemize}
+\end{itemize}
+
+}
+
+
+%----------------------------------------------------------------------------------------
+%   9. CONTACT
+%----------------------------------------------------------------------------------------
+\headerbox{\smaller{Контакты}}{name=contact,column=8,span=4,below=idea,bottomaligned=problem}{
+\footnotesize
+\begin{minipage}[t]{0.68\textwidth}
+  \vspace{0pt}
+  Владимир Кутуев\\
+  Email: \href{mailto:vladimir.kutuev@gmail.com}{vladimir.kutuev@gmail.com}\\
+  Telegram: \texttt{@vkutuev}\\[0.5em]
+  Репозиторий:
+\end{minipage}%
+~
+\begin{minipage}[t]{0.28\textwidth}
+  \vspace{-0.1cm}
+  \begin{center}
+  \qrcode[height=1.6cm]{https://github.com/SparseLinearAlgebra/spla}
+  \end{center}
+\end{minipage}
+}
+
+
+%----------------------------------------------------------------------------------------
 %   4. DATASET (graphs used in the benchmark)
 %----------------------------------------------------------------------------------------
-\headerbox{Эксперименты}{name=dataset,span=6,column=6,below=results}{
+\headerbox{Эксперименты}{name=dataset,span=6,column=0,below=future}{
 \scriptsize
 \begin{minipage}[t]{0.28\textwidth}
   Алгоритмы
@@ -182,7 +235,7 @@ headershade=plain
 %----------------------------------------------------------------------------------------
 %   5. EVALUATION: PERFORMANCE (chart 1)
 %----------------------------------------------------------------------------------------
-\headerbox{Производительность}{name=perf,span=6,column=6,below=dataset}{
+\headerbox{Производительность}{name=perf,span=6,column=6,below=future}{
 \begin{center}
     \includegraphics[width=\textwidth]{nvidia_comparison.png}
 \end{center}
@@ -215,7 +268,8 @@ headershade=plain
 %   Code width = (chars in longest line) x (width of one cell);
 %   \settowidth on the line itself is WRONG (TeX collapses spaces).
 %----------------------------------------------------------------------------------------
-\begin{posterbox}[name=example,column=0,span=6,row=2,below=problem]{Пример: BFS через spla}
+\begin{posterbox}[name=example,column=0,span=6,row=2,below=dataset]{Пример: BFS через spla}
+\footnotesize
 Обход графа = распространение фронта: $new\_front \leftarrow front \otimes A$.
 Задачу задают \textbf{полукольцо} $(\otimes,\oplus)$ и \textbf{правило обновления}.
 \newlength{\bfscharW}
@@ -236,9 +290,8 @@ while (front_size > 0) {
     exec_vxm_masked(next, front, A, BAND, BOR, ALWAYS); // переход к соседям
     exec_v_eadd_fdb(seen, next, front, BOR);            // только непосещённые
     front_size = count(front);
-}
-// seen = достижимые вершины
-    \end{minted}
+} // seen = достижимые вершины
+\end{minted}
   }
 }
 \textbf{SSSP~--- те же два вызова, другое полукольцо:}
@@ -254,6 +307,7 @@ while (front_size > 0) {
 %   7. C++ SPECIFICS (replaces HPEC "Implementation")
 %----------------------------------------------------------------------------------------
 \headerbox{Спецификация C++}{name=cpp,column=0,span=6,row=3,below=example}{
+\footnotesize
 spla~--- C++17 + vendor-agnostic OpenCL 1.2. Преимущества C++:
 \begin{itemize}
   \item \textbf{Шаблоны по типу} (\texttt{int32}/\texttt{uint32}/\texttt{float}) + \textbf{zero-cost} (\texttt{if\ constexpr}, RAII).
@@ -266,35 +320,16 @@ spla~--- C++17 + vendor-agnostic OpenCL 1.2. Преимущества C++:
 %----------------------------------------------------------------------------------------
 %   8. OPENCL SPECIFICS
 %----------------------------------------------------------------------------------------
-\headerbox{Спецификация OpenCL}{name=opencl,column=0,span=6,below=cpp}{
-Снижение CPU-side driver overhead OpenCL:
+\headerbox{Особенности работы с OpenCL}{name=opencl,column=0,span=6,below=cpp}{
+\footnotesize
+%Снижение CPU-side driver overhead OpenCL:
 \begin{itemize}
-  \item Кэш скомпилированных \textbf{кернелов} (robin hood hash map).
-  \item \textbf{Кастомный линейный аллокатор} на sub-buffers ($\leq$1\,MiB).
-  \item \textbf{Кастомные} \textit{sort}, \textit{reduce}, \textit{scan}.
+  \item Кэш скомпилированных \textbf{ядер} (robin hood hash map).
+  \item \textbf{Кастомный линейный аллокатор} на sub-buffers для небольших аллокаций ($\leq$1\,MiB).
+  \item \textbf{Кастомные} ядра для \textit{sort}, \textit{reduce}, \textit{scan}.
 \end{itemize}
 }
 
-%----------------------------------------------------------------------------------------
-%   9. CONTACT
-%----------------------------------------------------------------------------------------
-\headerbox{\smaller{Контакты}}{name=contact,column=0,span=6,below=opencl}{
-\small
-\begin{minipage}[t]{0.68\textwidth}
-  \vspace{0pt}
-  Владимир Кутуев\\
-  Email: \href{mailto:vladimir.kutuev@gmail.com}{vladimir.kutuev@gmail.com}\\
-  Telegram: \texttt{@vkutuev}\\[0.5em]
-  Репозиторий:
-\end{minipage}%
-~
-\begin{minipage}[t]{0.28\textwidth}
-  \vspace{0pt}
-  \begin{center}
-  \qrcode[height=2.2cm]{https://github.com/SparseLinearAlgebra/spla}
-  \end{center}
-\end{minipage}
-}
 
 % %----------------------------------------------------------------------------------------
 % %   10. REFERENCES
