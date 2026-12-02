@@ -5,18 +5,16 @@
 \he{Multi-Source Breadth-First Search Index Creation}
 \label{sec:msbfs}
 
-Although Listing~\ref{tensor:cfpq:cubic} achieves the best known asymptotic upper bound via dynamic transitive closure, maintaining the full all-pairs closure often proves to be redundant in practice.
-Specifically, the dynamic transitive closure matrix $C_3$ has dimensions $|R|n \times |R|n$, where $|R| = \dim(\mathcal{M}_1)$ is the total number of states in the RSM $R$.
-However, the nonterminal extraction step (lines~19--24 of Listing~\ref{tensor:cfpq:cubic}) only inspects entries $C_3[i,j] = 1$ whose source state $s = \lfloor i/n \rfloor$ is the initial state $q_A^0$ of some box $A$ ($A \in N$).
-All $(|R| - |N|)n$ rows corresponding to non-initial automaton states are never queried to derive new nonterminal edges, yet they must be computed and stored solely to support $C_3$ matrix extensions during closure updates.
-
-To avoid computing reachability from non-initial states while preserving the same matrix $M_3$, we replace all-pairs dynamic transitive closure with a \emph{dynamic Multi-Source Breadth-First Search} (MSBFS) that restricts $C_3$ to $|N|n$ start-state rows and advances frontiers over the intersection adjacency matrix $M_3$.
+Listing~\ref{tensor:cfpq:cubic} maintains reachability between all pairs of vertices in the product graph.
+To derive an edge $(x,A,y)$, it suffices to determine whether some vertex $(f,y)$ with $f \in F_A$ is reachable from $(q_A^0,x)$.
+We therefore use multi-source breadth-first search (MSBFS) to maintain reachability from the $|N|n$ vertices of the form $(q_A^0,x)$.
+This reduces the number of rows maintained in $C_3$ from $|R|n$ to $|N|n$ and yields the same index $M_3$ for path extraction.
 
 \textbf{Algorithm Description.}
 Listing~\ref{tensor:cfpq:msbfs} presents the MSBFS-based index creation algorithm.
 The algorithm maintains two matrices $C_3$ and $C_3'$ of size $|N|n \times |R|n$:
 \begin{itemize}
-    \item $C_3$ stores all pairs reachable from the $|N|n$ initial configurations $(q_A^0, x)$ ($A \in N, x \in V$), where row index $kn + x$ corresponds to the $k$-th nonterminal ($s_k = \textit{startStates}(R)[k]$) and graph vertex $x$, while column index $f \cdot n + y$ corresponds to RSM state $f$ and graph vertex $y$;
+    \item $C_3$ stores reachability: for the initial state $s_k$ of the $k$-th box, $C_3[kn+x,\,fn+y] = 1$ if and only if the search has reached $(f,y)$ from $(s_k,x)$ in the product graph.
     \item $C_3'$ stores the MSBFS \emph{frontier}, i.e., pairs reached for the very first time on the current iteration.
 \end{itemize}
 
@@ -88,21 +86,88 @@ The algorithm maintains two matrices $C_3$ and $C_3'$ of size $|N|n \times |R|n$
 \end{algorithmic}
 \end{algorithm}
 
-At each iteration of the \textbf{while} loop, the algorithm performs two core matrix operations:
-\begin{enumerate}
-    \item \emph{Incremental Kronecker product update} (lines~18 and~20): by left-distributivity of the Kronecker product, only the set of matrices $\mathcal{A}_2$ containing newly added edges is multiplied with $\mathcal{M}_1$ to update $M_3$.
-    \item \emph{MSBFS frontier advance} (lines~19 and~21):
-    \begin{itemize}
-        \item $C_3' \cdot M_3$ advances the frontier along previously known edges in $M_3$;
-        \item $C_3 \cdot M_3'$ extends all previously reached configurations in $C_3$ that can now traverse the newly inserted edges in $M_3'$.
-    \end{itemize}
-\end{enumerate}
-Finally, lines~23--29 extract newly reached pairs $(x, y)$ for nonterminals whose final states appear in $C_3'$ and place strictly new nonterminal edges into $\mathcal{M}_2$ and $\mathcal{A}_2$.
+Each iteration computes $M_3'$ from $\mathcal{M}_1 \otimes \mathcal{A}_2$ as in Listing~\ref{tensor:cfpq:cubic}.
+For each source, the frontier update combines two ways to extend a path by one edge.
+\begin{itemize}
+    \item $C_3' \cdot M_3$ follows known edges from vertices in the current frontier.
+    \item $C_3 \cdot M_3'$ follows newly added edges from any vertex already reached.
+\end{itemize}
+Masking by $\neg C_3$ ensures that $C_3'$ contains only newly discovered pairs, from which new nonterminal edges are extracted into $\mathcal{M}_2$ and $\mathcal{A}_2$.
 
 \textbf{Relation to Dynamic Transitive Closure.}
-The MSBFS formulation in Listing~\ref{tensor:cfpq:msbfs} can be viewed as a start-state projection of the dynamic transitive closure from Listing~\ref{tensor:cfpq:cubic}.
+The MSBFS formulation in Listing~\ref{tensor:cfpq:msbfs} can be viewed as a start-state projection of the dynamic transitive closure from Listing~\ref{tensor:cfpq:cubic} (Figure~\ref{fig:msbfs_projection}).
+Retaining only the $|N|$ block rows corresponding to the initial states of the RSM boxes preserves nonterminal extraction while avoiding updates to the remaining $(|R| - |N|)n$ rows.
 
-In the worst case, when $|N| = \Theta(|R|)$ (e.g., for grammars in weak Chomsky normal form) and edges appear sequentially across iterations, $C_3$ has the same asymptotic dimensions $\Theta(|R|n \times |R|n)$ as in Listing~\ref{tensor:cfpq:cubic}, so MSBFS reduces to maintaining the full incremental transitive closure of $M_3$.
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+    >=Stealth,
+    font=\scriptsize,
+    brace/.style={decorate, decoration={brace, amplitude=3.5pt}},
+    bracem/.style={decorate, decoration={brace, mirror, amplitude=3.5pt}}
+]
+    \def\c{0.40} % block size (cm)
+
+    % --- Left matrix: Listing 1 (|R|n x |R|n), 5x5 blocks ---
+    \fill[gray!10] (0, 0) rectangle (5*\c, 5*\c);
+    \fill[blue!18] (0, 4*\c) rectangle (5*\c, 5*\c);
+    \fill[blue!18] (0, 2*\c) rectangle (5*\c, 3*\c);
+
+    \foreach \i in {1,...,4} {
+        \draw[black!22, very thin] (\i*\c, 0) -- (\i*\c, 5*\c);
+        \draw[black!22, very thin] (0, \i*\c) -- (5*\c, \i*\c);
+    }
+    \draw[blue!60!black, semithick] (0, 4*\c) rectangle (5*\c, 5*\c);
+    \draw[blue!60!black, semithick] (0, 2*\c) rectangle (5*\c, 3*\c);
+    \draw[thick] (0, 0) rectangle (5*\c, 5*\c);
+
+    % Start-state row labels
+    \node[anchor=east, inner sep=2pt] at (-0.04, 4.5*\c) {$s_0$};
+    \node[anchor=east, inner sep=2pt] at (-0.04, 2.5*\c) {$s_1$};
+
+    % Braces for left matrix
+    \draw[brace] (0, 5*\c + 0.08) -- (5*\c, 5*\c + 0.08)
+        node[midway, above=3pt] {$|R|n$};
+    \draw[brace] (-0.42, 0) -- (-0.42, 5*\c)
+        node[midway, left=3pt] {$|R|n$};
+
+    \node[below=5pt] at (2.5*\c, 0) {\footnotesize Listing~\ref{tensor:cfpq:cubic}};
+
+    % --- Right matrix: Listing 2 (|N|n x |R|n), 2x5 blocks ---
+    \def\rx{3.10}
+    \def\ry{1.20}
+
+    \fill[blue!18] (\rx, \ry) rectangle (\rx + 5*\c, \ry + 2*\c);
+    \foreach \i in {1,...,4} {
+        \draw[black!22, very thin] (\rx + \i*\c, \ry) -- (\rx + \i*\c, \ry + 2*\c);
+    }
+    \draw[blue!60!black, semithick] (\rx, \ry + \c) rectangle (\rx + 5*\c, \ry + 2*\c);
+    \draw[blue!60!black, semithick] (\rx, \ry) rectangle (\rx + 5*\c, \ry + \c);
+    \draw[thick] (\rx, \ry) rectangle (\rx + 5*\c, \ry + 2*\c);
+
+    % Braces for right matrix
+    \draw[brace] (\rx, \ry + 2*\c + 0.08) -- (\rx + 5*\c, \ry + 2*\c + 0.08)
+        node[midway, above=3pt] {$|R|n$};
+    \draw[bracem] (\rx + 5*\c + 0.08, \ry) -- (\rx + 5*\c + 0.08, \ry + 2*\c)
+        node[midway, right=3pt] {$|N|n$};
+
+    \node[below=5pt] at (\rx + 2.5*\c, \ry) {\footnotesize Listing~\ref{tensor:cfpq:msbfs}};
+
+    % --- Projection arrows ---
+    \draw[->, blue!60!black, semithick]
+        (5*\c + 0.06, 4.5*\c) -- (\rx - 0.06, \ry + 1.5*\c);
+    \draw[->, blue!60!black, semithick]
+        (5*\c + 0.06, 2.5*\c) to[out=0, in=180] (\rx - 0.06, \ry + 0.5*\c);
+
+    % --- Compact legend below right matrix ---
+    \fill[blue!18, draw=blue!60!black, thin] (\rx + 0.05, 0.36) rectangle (\rx + 0.25, 0.54);
+    \node[anchor=west, inner sep=2pt] at (\rx + 0.30, 0.45) {start-state rows};
+    \fill[gray!10, draw=black!40, thin] (\rx + 0.05, 0.06) rectangle (\rx + 0.25, 0.24);
+    \node[anchor=west, inner sep=2pt] at (\rx + 0.30, 0.15) {other RSM states};
+\end{tikzpicture}
+\caption{Start-state projection of $C_3$ from dynamic transitive closure (Listing~\ref{tensor:cfpq:cubic}) to MSBFS (Listing~\ref{tensor:cfpq:msbfs}).}
+\label{fig:msbfs_projection}
+\end{figure}
 
 \begin{theorem}
 \label{thm:msbfs_correct}
@@ -120,14 +185,14 @@ In the worst case, when $|N| = \Theta(|R|)$ (e.g., for grammars in weak Chomsky 
     Moreover, updating the MSBFS frontier dominates the cost of the algorithm.
 \end{theorem}
 \begin{proof}
-We derive the time complexity of updating the MSBFS frontier in line~19 using the vector multiplication from Theorem~\ref{theorem: subcubic}.
+We derive the time complexity of updating the MSBFS frontier using the vector multiplication from Theorem~\ref{theorem: subcubic}.
 Notice that $C_3$ and $C_3'$ have size $|N|n \times |P|n$, so no more than $|N||P|n^2$ elements are added to $C_3$ during all iterations.
 Because $C_3'$ is masked by $\neg C_3$, each element appears in $C_3'$ at most once and requires one multiplication of vectors of size $|P|n$ in $C_3' \cdot M_3$, giving $O(|N|{|P|}^2 n^3 / \log(|P|n))$ total time.
 Similarly, no more than ${|P|}^2 n^2$ edges are added to $M_3$ across all iterations.
 Each newly added edge requires one multiplication of vectors of size $|N|n$ in $C_3 \cdot M_3'$, which also takes $O(|N|{|P|}^2 n^3 / \log(|P|n))$ total time.
 
-The matrix $C_3'$ contains only new elements, therefore $C_3$ can be updated in line~21 using $|C_3'|$ operations and hence $O(|N||P|n^2)$ operations in total.
-The same holds for the loop in line~23 of Listing~\ref{tensor:cfpq:msbfs}.
+The matrix $C_3'$ contains only new elements, therefore updating $C_3$ requires $|C_3'|$ operations per iteration and hence $O(|N||P|n^2)$ operations in total.
+The same holds for extracting new nonterminal edges from $C_3'$.
 Finally, adding the Kronecker product, matrix update, and preprocessing costs, the time complexity of the algorithm is
 \begin{multline*}
 O({(|N| + |\Sigma|)}^2{|P|}^2 n^2) + O({|P|}^2 n^2) + O(|N||P|n^2) \\
@@ -136,4 +201,4 @@ O({(|N| + |\Sigma|)}^2{|P|}^2 n^2) + O({|P|}^2 n^2) + O(|N||P|n^2) \\
 \end{multline*}
 \end{proof}
 
-In the worst case $|N| = \Theta(|P|)$, this bound matches the $O({|P|}^3 n^3 / \log(|P|n))$ complexity of Theorem~\ref{theorem: subcubic}, whereas for queries with $|N| \ll |P|$ (e.g., regular path queries where $|N| = 1$) it reduces the time complexity by a factor of $|P|/|N|$.
+In the worst case $|N| = \Theta(|P|)$ (e.g., for grammars in weak Chomsky normal form), this bound matches the $O({|P|}^3 n^3 / \log(|P|n))$ complexity of Theorem~\ref{theorem: subcubic}, whereas for queries with $|N| \ll |P|$ (e.g., regular path queries where $|N| = 1$) it reduces the time complexity by a factor of $|P|/|N|$.
